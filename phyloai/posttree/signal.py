@@ -661,7 +661,7 @@ def run_signal_lnl(
         cli_parts.extend(["--locus-ranges", str(locus_ranges)])
     if guide_tree:
         cli_parts.extend(["--guide-tree", str(guide_tree)])
-    if tool_args:
+    if tool_args is not None:
         cli_parts.extend(["--tool-args", tool_args])
     if metrics:
         cli_parts.extend(["--metrics", str(metrics)])
@@ -1213,7 +1213,7 @@ def run_signal_consistent(
         cli_parts.extend(["--locus-ranges", str(locus_ranges)])
     if guide_tree:
         cli_parts.extend(["--guide-tree", str(guide_tree)])
-    if tool_args:
+    if tool_args is not None:
         cli_parts.extend(["--tool-args", tool_args])
     if metrics:
         cli_parts.extend(["--metrics", str(metrics)])
@@ -1920,7 +1920,7 @@ def run_signal_fclm(
         cli_parts.extend(["--lmap", lmap])
     if guide_tree:
         cli_parts.extend(["--guide-tree", str(guide_tree)])
-    if tool_args:
+    if tool_args is not None:
         cli_parts.extend(["--tool-args", tool_args])
     if prefix != "fclm":
         cli_parts.extend(["--prefix", prefix])

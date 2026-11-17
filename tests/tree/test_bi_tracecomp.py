@@ -67,6 +67,23 @@ def test_run_bi_tracecomp_dry_run(tmp_path: Path):
     assert payload["key_results"]["tracecomp_min_effsize"] is None
     assert isinstance(payload["data"]["cmd"], list)
 
+def test_tracecomp_command_round_trips_special_paths(tmp_path: Path) -> None:
+    import shlex
+
+    chain_dir = tmp_path / "space 'quoted; $chains"
+    chain_dir.mkdir()
+    (chain_dir / "chain1.trace").write_text("")
+    payload = run_bi_tracecomp(
+        chain_dir=chain_dir, output_dir=tmp_path / "out dir",
+        pb_path=Path(r"C:\Program Files\PB;$HOME"), dry_run=True, quiet=True,
+    )
+
+    command = shlex.split(payload["command"])
+    assert command[command.index("--chain-dir") + 1] == str(chain_dir)
+    assert command[command.index("--pb-path") + 1] == r"C:\Program Files\PB;$HOME"
+    assert isinstance(payload["data"]["cmd"], list)
+    assert "chain1.trace" in payload["data"]["cmd"][-1]
+
 
 def test_run_bi_tracecomp_validation_negative_burnin():
     with pytest.raises(ValueError, match="burnin"):

@@ -174,7 +174,7 @@ def _build_taper_command(
         cmd.extend(["--taper-path", str(taper_path)])
     if julia_path:
         cmd.extend(["--julia-path", str(julia_path)])
-    if tool_args:
+    if tool_args is not None:
         cmd.extend(["--tool-args", tool_args])
     if resume:
         cmd.append("--resume")
@@ -233,7 +233,8 @@ def _run_taper_one(
         "locus": logical_msa_locus_name(input_file),
         "status": "success" if proc.returncode == 0 else "failed",
         "returncode": proc.returncode,
-        "cmd": " ".join(cmd),
+        "cmd": shlex.join(cmd),
+        "argv": cmd,
         "stderr": proc.stderr if proc.stderr else "",
         "new_masked_sites": new_mask_count,
         "masked_taxa_count": len(masked_taxa),
@@ -400,7 +401,7 @@ def run_taper(
     resume_success_results: list[dict] = []
 
     if dry_run:
-        cmds = [" ".join(_build_taper_cmd(inp, _output_for(inp), seq_type, cutoff, julia_exe, taper_script, tool_args)) for inp in input_files]
+        cmds = [shlex.join(_build_taper_cmd(inp, _output_for(inp), seq_type, cutoff, julia_exe, taper_script, tool_args)) for inp in input_files]
         return {
             "status": "success", "command": command, "wall_time": time.monotonic() - start,
             "tool_versions": {}, "params": params,
@@ -538,7 +539,7 @@ def run_taper(
         entry = {
             "locus": locus,
             "status": "retained" if r.get("status") == "success" else "dropped",
-            "cmd": shlex.split(r.get("cmd", "")),
+            "cmd": r.get("argv", []),
             "log_file": f"logs/{locus}.log",
             "n_taxa_before": r.get("n_taxa_before", 0),
             "n_taxa_after": r.get("n_taxa_after", 0),
@@ -602,11 +603,8 @@ def _build_treeshrink_command(
         cmd.extend(["--treeshrink-mode", treeshrink_mode])
     if treeshrink_path:
         cmd.extend(["--treeshrink-path", str(treeshrink_path)])
-    if tool_args:
-        if " " in tool_args:
-            cmd.append(f"--tool-args '{tool_args}'")
-        else:
-            cmd.extend(["--tool-args", tool_args])
+    if tool_args is not None:
+        cmd.extend(["--tool-args", tool_args])
     if keep_work_dir:
         cmd.append("--keep-work-dir")
     if overwrite:
@@ -658,6 +656,11 @@ def run_treeshrink(
         keep_work_dir=keep_work_dir, overwrite=overwrite, dry_run=dry_run,
         quiet=quiet, table_format=table_format,
     )
+    extra = shlex.split(tool_args) if tool_args else []
+    for flag in _TREESHRINK_MANAGED_FLAGS:
+        if flag in extra:
+            raise ValueError(f"Flag {flag!r} is managed by PhyloAI; remove from --tool-args.")
+
 
     if dry_run:
         work_dir_display = output_dir / "work" if keep_work_dir else Path("/tmp/treeshrink_tmp")
@@ -666,9 +669,10 @@ def run_treeshrink(
             cmd_display.extend(["-a", "input.fasta"])
         if treeshrink_mode != "auto":
             cmd_display.extend(["-m", treeshrink_mode])
+        cmd_display.extend(extra)
         return {"status": "success", "command": command, "wall_time": 0, "tool_versions": {"run_treeshrink.py": treeshrink_version},
                 "params": params, "key_results": {"n_input": len(pairing.paired)}, "error": None,
-                "data": {"dry_run_cmd": " ".join(cmd_display), "summary": {"n_input_files": len(pairing.paired)}}}
+                "data": {"dry_run_cmd": shlex.join(cmd_display), "summary": {"n_input_files": len(pairing.paired)}}}
 
     _common_output_conflict(output_dir, overwrite)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -690,12 +694,7 @@ def run_treeshrink(
         cmd.extend(["-a", "input.fasta"])
     if treeshrink_mode != "auto":
         cmd.extend(["-m", treeshrink_mode])
-    if tool_args:
-        extra = shlex.split(tool_args)
-        for flag in _TREESHRINK_MANAGED_FLAGS:
-            if flag in extra:
-                raise ValueError(f"Flag {flag!r} is managed by PhyloAI; remove from --tool-args.")
-        cmd.extend(extra)
+    cmd.extend(extra)
 
     runner = Runner()
     ts_result = runner.run(cmd, tool_name="run_treeshrink.py")
@@ -2174,14 +2173,19 @@ def run_symtest(
     )
 
     if dry_run:
-        sym_extra = f" --symtest-type {symtest_type}" if symtest_type else ""
+        cmd_display = [iqtree_exe, "-s", "<matrix>", "-p", "<partitions>", "--symtest-only"]
+        if symtest_type:
+            cmd_display.extend(["--symtest-type", symtest_type])
+        if symtest_keep_zero:
+            cmd_display.append("--symtest-keep-zero")
+        if threads > 1:
+            cmd_display.extend(["-T", str(threads)])
         return {
             "status": "success", "command": command, "wall_time": 0,
             "tool_versions": {"iqtree3": iqtree_version}, "params": params,
             "key_results": {"n_input": len(msa_map)},
             "error": None,
-            "data": {"dry_run_cmd": f"{iqtree_exe} -s <matrix> -p <partitions> "
-                     f"--symtest-only{sym_extra} -T {threads}"},
+            "data": {"dry_run_cmd": shlex.join(cmd_display)},
         }
 
     _common_output_conflict(output_dir, overwrite)

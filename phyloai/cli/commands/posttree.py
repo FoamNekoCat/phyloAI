@@ -373,7 +373,7 @@ def topology_command(
         err_cmd_parts.extend(["-t", str(threads)])
         if iqtree_path:
             err_cmd_parts.extend(["--iqtree-path", iqtree_path])
-        if tool_args:
+        if tool_args is not None:
             err_cmd_parts.extend(["--tool-args", tool_args])
         if overwrite:
             err_cmd_parts.append("--overwrite")
@@ -555,7 +555,7 @@ def _run_topology_impl(
             click.echo(f"Result written to {result_path}")
 
     if dry_run:
-        cmd_str = " ".join(payload["data"]["cmd"])
+        cmd_str = shlex.join(payload["data"]["cmd"])
         click.echo(f"Would run: {cmd_str}")
     elif payload["status"] == "error":
         err_msg = payload.get("error") or "Unknown error"
@@ -749,7 +749,7 @@ def hessian_command(
         err_cmd_parts.extend(["-t", str(threads)])
         if iqtree_path:
             err_cmd_parts.extend(["--iqtree-path", iqtree_path])
-        if tool_args:
+        if tool_args is not None:
             err_cmd_parts.extend(["--tool-args", tool_args])
         if overwrite:
             err_cmd_parts.append("--overwrite")
@@ -794,7 +794,7 @@ def _build_hessian_cli_command(
     parts.extend(["-t", str(threads)])
     if iqtree_path:
         parts.extend(["--iqtree-path", iqtree_path])
-    if tool_args:
+    if tool_args is not None:
         parts.extend(["--tool-args", tool_args])
     if overwrite:
         parts.append("--overwrite")
@@ -881,7 +881,7 @@ def _run_hessian_impl(
     )
 
     if dry_run:
-        click.echo(f"Would run: {' '.join(payload['data']['cmd'])}")
+        click.echo(f"Would run: {shlex.join(payload['data']['cmd'])}")
         return
 
     cli_command = _build_hessian_cli_command(
@@ -914,7 +914,7 @@ def _run_hessian_impl(
         click.echo(f"Hessian:   {payload['data']['output_files'].get('iqtree.mcmctree.hessian')}")
         click.echo(f"Result:    {result_path}")
         click.echo("\nNext step:")
-        click.echo(f"  phyloai posttree dating mcmc --hessian-dir {output_dir}")
+        click.echo("  " + shlex.join(["phyloai", "posttree", "dating", "mcmc", "--hessian-dir", str(output_dir)]))
 
 
 @dating.command("mcmc")
@@ -1220,7 +1220,7 @@ def lnl_command(
               exit_code=1 if cat == "input" else 3 if cat == "env" else 2)
 
     if dry_run:
-        click.echo(f"Would run: {' '.join(result['data']['cmd'])}")
+        click.echo(f"Would run: {shlex.join(result['data']['cmd'])}")
         return
 
     if not quiet:
@@ -1333,7 +1333,7 @@ def consistent_command(
               exit_code=1 if cat == "input" else 3 if cat == "env" else 2)
 
     if dry_run:
-        click.echo(f"Would run: {' '.join(result['data']['cmd'])}")
+        click.echo(f"Would run: {shlex.join(result['data']['cmd'])}")
         return
 
     if not quiet:
@@ -1444,7 +1444,7 @@ def fclm_command(
               exit_code=1 if cat == "input" else 3 if cat == "env" else 2)
 
     if dry_run:
-        click.echo(f"Would run: {' '.join(result['data']['cmd'])}")
+        click.echo(f"Would run: {shlex.join(result['data']['cmd'])}")
         return
 
     if not quiet:
@@ -1548,7 +1548,7 @@ def modelcompare_iqtree_command(
               exit_code=1 if cat == "input" else 3 if cat == "env" else 2)
 
     if dry_run:
-        click.echo(f"Would run: {' '.join(result['data']['cmd'])}")
+        click.echo(f"Would run: {shlex.join(result['data']['cmd'])}")
         return
 
     if not quiet:

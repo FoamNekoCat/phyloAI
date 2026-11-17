@@ -513,7 +513,7 @@ def _run_single_mode(
     if result.returncode != 0:
         raise IQTreeExecutionError(
             f"IQ-TREE AliSim failed with exit code {result.returncode}.\n"
-            f"Command: {' '.join(cmd)}\n{result.stderr}"
+            f"Command: {shlex.join(cmd)}\n{result.stderr}"
         )
 
     output_files = {
@@ -605,6 +605,27 @@ def _read_params_sampled(output_dir: Path) -> list[dict[str, str]]:
     with open(path, encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh, delimiter="\t")
         return [dict(row) for row in reader]
+
+
+def _read_recorded_commands(output_dir: Path) -> dict[str, list[str]]:
+    """Read saved argv lists; older checkpoints contain only command text."""
+    try:
+        payload = json.loads((output_dir / "result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        return {}
+    files = payload["data"].get("files")
+    if not isinstance(files, list):
+        return {}
+    return {
+        item["simulation_id"]: item["cmd"]
+        for item in files
+        if isinstance(item, dict)
+        and isinstance(item.get("simulation_id"), str)
+        and isinstance(item.get("cmd"), list)
+        and all(isinstance(arg, str) for arg in item["cmd"])
+    }
 
 
 def _write_params_sampled(output_dir: Path, rows: list[dict[str, str]]) -> None:
@@ -777,18 +798,23 @@ def _run_batch_mode(
         checkpoint = load_checkpoint(ckpt_path)
         validate_resume_params(checkpoint, params, step=step)
         completed_rows = _read_params_sampled(output_dir)
+        recorded_commands = _read_recorded_commands(output_dir)
         files = []
         to_run: list[str] = []
         for task in checkpoint.tasks:
             if task.status == "success" and _verifier(task):
-                files.append({
+                entry = {
                     "simulation_id": task.task_id,
                     "status": "success",
                     "wall_time": task.outputs.get("wall_time") or 0.0,
-                    "cmd": task.input,
                     "log_file": f"logs/{task.task_id}.log",
                     "output_file": f"MSAs/{task.task_id}{ext}",
-                })
+                }
+                if task.task_id in recorded_commands:
+                    entry["cmd"] = recorded_commands[task.task_id]
+                else:
+                    entry["command"] = task.input
+                files.append(entry)
             else:
                 to_run.append(task.task_id)
         if not to_run:
@@ -944,7 +970,7 @@ def _run_batch_mode(
                     if task.task_id == simulation_id:
                         task.status = mark
                         task.reason = worker_result.get("reason")
-                        task.input = " ".join(worker_result.get("cmd") or [])
+                        task.input = shlex.join(worker_result.get("cmd") or [])
                         task.outputs["wall_time"] = str(worker_result["wall_time"])
                         task.outputs["log_file"] = f"logs/{simulation_id}.log"
                         task.updated_at = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
@@ -1189,7 +1215,7 @@ def run_alisim_iqtree(
     _command_parts += ["--out-format", out_format, "--iqtree-threads",
                        str(iqtree_threads), "-t", str(threads), "--seed",
                        str(resolved_seed)]
-    if tool_args:
+    if tool_args is not None:
         _command_parts += ["--tool-args", tool_args]
     _command_parts += ["-o", str(output_dir)]
     if overwrite:

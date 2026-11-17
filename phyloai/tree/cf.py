@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re as _re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -519,7 +520,7 @@ def _assemble_cf_result(
         cmd_parts.extend(["--wastral-path", wastral_path])
     if dry_run:
         cmd_parts.append("--dry-run")
-    cmd_str = " ".join(cmd_parts)
+    cmd_str = shlex.join(cmd_parts)
 
     input_data: dict[str, Any] = {"path": str(input_path)}
     if input_mode == "--tree-dir":

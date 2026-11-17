@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from pathlib import Path
 
 from phyloai.mcp.job import read_job_json
@@ -89,7 +90,8 @@ def read_report(run_dir: str) -> dict:
     path = Path(run_dir).resolve() / "report" / "report.json"
     payload = _read_json(path)
     if payload is None:
-        return {"status": "error", "message": f"report.json not found at {path}. Run 'phyloai report --run-dir {Path(run_dir).resolve()}' to generate it."}
+        command = shlex.join(["phyloai", "report", "--run-dir", str(Path(run_dir).resolve())])
+        return {"status": "error", "message": f"report.json not found at {path}. Run `{command}` to generate it."}
     return payload
 
 

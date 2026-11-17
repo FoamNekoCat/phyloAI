@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def _write_error_result(kwargs: dict, message: str, exit_code: int) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     result = {
         "status": "error",
-        "command": " ".join(_build_command_tokens(kwargs)),
+        "command": shlex.join(_build_command_tokens(kwargs)),
         "wall_time": 0.0,
         "tool_versions": {},
         "params": {
@@ -135,7 +136,7 @@ def _write_bi_error_result(kwargs: dict, message: str, exit_code: int, subcomman
     tokens = _build_bi_subcommand_tokens(subcommand, kwargs, flag_map)
     result = {
         "status": "error",
-        "command": " ".join(tokens),
+        "command": shlex.join(tokens),
         "wall_time": 0.0,
         "tool_versions": {},
         "params": {k: (str(v) if isinstance(v, Path) else v) for k, v in kwargs.items()},
@@ -597,11 +598,11 @@ def fasttree_command(
                 )
                 for item in payload["data"].get("files", []):
                     if "cmd" in item:
-                        click.echo(" ".join(item["cmd"]))
+                        click.echo(shlex.join(item["cmd"]))
             else:
                 click.echo("Dry run: single matrix mode would be processed.")
                 if payload["data"].get("cmd"):
-                    click.echo(" ".join(payload["data"]["cmd"]))
+                    click.echo(shlex.join(payload["data"]["cmd"]))
         return
 
     result_path = output_dir / "result.json"
@@ -870,11 +871,11 @@ def iqtree_command(
                 )
                 for item in payload["data"].get("files", []):
                     if "cmd" in item:
-                        click.echo(" ".join(item["cmd"]))
+                        click.echo(shlex.join(item["cmd"]))
             else:
                 click.echo("Dry run: single matrix mode would be processed.")
                 if payload["data"].get("cmd"):
-                    click.echo(" ".join(payload["data"]["cmd"]))
+                    click.echo(shlex.join(payload["data"]["cmd"]))
         return
 
     result_path = output_dir / "result.json"
@@ -1082,7 +1083,7 @@ def msc_command(
                 f"Dry run: {payload['key_results']['n_input_trees']} gene tree(s) "
                 f"would be processed."
             )
-            click.echo(" ".join(payload["data"]["cmd"]))
+            click.echo(shlex.join(payload["data"]["cmd"]))
         return
 
     # Write result.json (always, even on failure — design requires structured output)
@@ -1314,7 +1315,7 @@ def cf_command(
                 _cmd_parts.extend(["--wastral-path", str(wastral_path)])
             if dry_run:
                 _cmd_parts.append("--dry-run")
-            _cmd_str = " ".join(_cmd_parts)
+            _cmd_str = shlex.join(_cmd_parts)
 
             result = {
                 "status": "error",
@@ -1361,7 +1362,7 @@ def cf_command(
         if not quiet:
             cf_type = payload["key_results"]["cf_type"]
             click.echo(f"Dry run: --cf {cf_type} would be executed.")
-            click.echo(" ".join(payload["data"]["cmd"]))
+            click.echo(shlex.join(payload["data"]["cmd"]))
         return
 
     result_path = output_dir / "result.json"
@@ -1601,7 +1602,7 @@ def bi_pb_command(**kwargs) -> None:
         if kwargs.get("dry_run"):
             if not kwargs.get("quiet"):
                 for cmd in payload["data"]["chain_cmds"].values():
-                    click.echo(" ".join(cmd))
+                    click.echo(shlex.join(cmd))
             return
 
         # Process a request that arrived between library return and commit,
@@ -1752,7 +1753,7 @@ def bi_bpcomp_command(**kwargs) -> None:
         _fail(str(exc), 1)
     if kwargs.get("dry_run"):
         if not kwargs.get("quiet"):
-            click.echo(" ".join(payload["data"]["cmd"]))
+            click.echo(shlex.join(payload["data"]["cmd"]))
         return
     result_path = kwargs["output_dir"] / "result.json"
     if result_path.exists():
@@ -1834,7 +1835,7 @@ def bi_tracecomp_command(**kwargs) -> None:
         _fail(str(exc), 1)
     if kwargs.get("dry_run"):
         if not kwargs.get("quiet"):
-            click.echo(" ".join(payload["data"]["cmd"]))
+            click.echo(shlex.join(payload["data"]["cmd"]))
         return
     result_path = kwargs["output_dir"] / "result.json"
     if result_path.exists():
@@ -1952,7 +1953,7 @@ def bi_readpb_command(**kwargs) -> None:
     if kwargs.get("dry_run"):
         if not kwargs.get("quiet"):
             for mode_name, cmd in payload["data"]["cmds"].items():
-                click.echo(" ".join(cmd))
+                click.echo(shlex.join(cmd))
         return
     result_path = kwargs["output_dir"] / "result.json"
     if result_path.exists():

@@ -255,6 +255,26 @@ def test_run_bi_readpb_dry_run(tmp_path: Path):
     assert "-x" in payload["data"]["cmds"]["ss"]
 
 
+def test_readpb_command_round_trips_special_paths(tmp_path: Path):
+    import shlex
+
+    work = tmp_path / "space 'quoted; $chain"
+    work.mkdir()
+    chain = work / "chain input"
+    Path(str(chain) + ".chain").write_text("fake state")
+    pb_path = r"C:\Program Files\PB;$HOME"
+    payload = run_bi_readpb(
+        chain=chain, mode="ss", output_dir=work / "out dir",
+        pb_path=Path(pb_path), dry_run=True, quiet=True,
+    )
+
+    command = shlex.split(payload["command"])
+    assert command[command.index("--chain") + 1] == str(chain)
+    assert command[command.index("--pb-path") + 1] == pb_path
+    assert isinstance(payload["data"]["cmds"]["ss"], list)
+    assert payload["data"]["cmds"]["ss"][-1] == chain.name
+
+
 def test_run_bi_readpb_missing_chain(tmp_path: Path):
     chain = tmp_path / "chain1"
     with pytest.raises(ValueError, match="not found"):

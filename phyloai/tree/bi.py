@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -910,7 +911,7 @@ def _run_bi_processes(output_dir: Path, chain_names: list[str], chain_cmds: dict
             proc._phyloai_log = log  # type: ignore[attr-defined]
             procs[name] = proc
             if not quiet:
-                print(f"  Started {name} (pid {proc.pid}): {' '.join(cmd)}", flush=True)
+                print(f"  Started {name} (pid {proc.pid}): {shlex.join(cmd)}", flush=True)
 
         last_check = 0
         trace_lengths: dict[str, int] = {}
@@ -1288,7 +1289,7 @@ def run_bi_pb(
         command_parts.append("--dry-run")
     if quiet:
         command_parts.append("--quiet")
-    command = " ".join(command_parts)
+    command = shlex.join(command_parts)
 
     chain_cmds: dict[str, list[str]] = {}
     skipped_names: list[str] = []

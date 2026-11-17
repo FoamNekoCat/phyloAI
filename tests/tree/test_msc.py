@@ -446,6 +446,30 @@ def test_run_wastral_dry_run_produces_payload(tmp_path: Path) -> None:
         "quiet",
     })
 
+def test_wastral_command_round_trips_special_paths(tmp_path: Path) -> None:
+    import shlex
+
+    from phyloai.tree.msc import run_wastral
+
+    work = tmp_path / "space 'quoted; $path"
+    work.mkdir()
+    tree = work / "input tree.trees"
+    tree.write_text("((a,b),c);\n")
+    executable = work / "wASTRAL executable"
+    executable.write_text("runtime fixture")
+    executable.chmod(0o755)
+    wastral_path = str(executable)
+
+    payload = run_wastral(
+        tree=tree, output_dir=work / "out dir", wastral_path=wastral_path,
+        outgroup="taxon's $name;", dry_run=True, quiet=True,
+    )
+    command = shlex.split(payload["command"])
+    assert command[command.index("--tree") + 1] == str(tree)
+    assert command[command.index("--wastral-path") + 1] == wastral_path
+    assert command[command.index("--outgroup") + 1] == "taxon's $name;"
+    assert isinstance(payload["data"]["cmd"], list)
+
 
 def test_run_wastral_dry_run_tree_dir(tmp_path: Path) -> None:
     from phyloai.tree.msc import run_wastral

@@ -42,6 +42,8 @@ All fields are required and genre-neutral except `data`, which is command-specif
 2. Includes every parameter that affected the run (user-specified and resolved defaults)
 3. Uses **exact CLI flag names** as defined in `click.option` decorators — no invented flag names
 4. All non-flag arguments use their resolved (post-validation) values
+5. Serialize command text with `shlex.join()` (POSIX shell quoting), preserving empty arguments.
+6. Store execution arguments as `cmd` lists. Omit `cmd` when the original arguments are unavailable.
 
 Correct:  `"phyloai pretree align --seq-dir ./raw --method linsi --seq-type AA --threads 8"`
 Incorrect: `"phyloai pretree align"` (missing arguments)

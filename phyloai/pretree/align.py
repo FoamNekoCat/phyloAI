@@ -248,13 +248,8 @@ def reconstruct_align_result(
 
     _method = params.get("method", "")
     _mafft_exe = params.get("mafft_path", "mafft")
-    _magus_exe = params.get("magus_path", "magus")
-    _seq_type = params.get("seq_type", "AA")
-    _tool_args = params.get("tool_args")
 
-    _wall_map: dict[str, float] = {}
-    if file_results:
-        _wall_map = {r["input"]: r.get("wall_time", 0.0) for r in file_results}
+    _result_map = {r["input"]: r for r in file_results or []}
 
     for task in checkpoint.tasks:
         if task.status != "success":
@@ -272,24 +267,24 @@ def reconstruct_align_result(
             n_backtrans += 1
 
         input_path = Path(task.input)
-        if _method in MAFFT_METHODS:
+        live_result = _result_map.get(task.input, {})
+        cmd_list = live_result.get("cmd")
+        if cmd_list is None and _method in MAFFT_METHODS:
             cmd_list = _build_mafft_cmd(input_path, aa_path, _method, executable=_mafft_exe)
-        else:
-            work_dir = aa_path.parent / f".{input_path.stem}.magus"
-            cmd_list = _build_magus_cmd(input_path, aa_path, work_dir, _seq_type, _tool_args, executable=_magus_exe)
 
-        file_results_out.append(
-            {
-                "input": task.input,
-                "output_aa": str(aa_path),
-                "output_nt": str(nt_path) if nt_path else None,
-                "n_taxa": n_taxa,
-                "alignment_length": alignment_length,
-                "wall_time": _wall_map.get(task.input, -1.0),
-                "warnings": [],
-                "log_file": f"logs/{input_path.stem}.log",
-            }
-        )
+        entry = {
+            "input": task.input,
+            "output_aa": str(aa_path),
+            "output_nt": str(nt_path) if nt_path else None,
+            "n_taxa": n_taxa,
+            "alignment_length": alignment_length,
+            "wall_time": live_result.get("wall_time", -1.0),
+            "warnings": [],
+            "log_file": f"logs/{input_path.stem}.log",
+        }
+        if cmd_list is not None:
+            entry["cmd"] = cmd_list
+        file_results_out.append(entry)
         log_path = aa_path.parent.parent / "logs" / f"{input_path.stem}.log"
         if not log_path.exists():
             log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -353,7 +348,7 @@ def _align_one(
         cmd = _build_magus_cmd(gene_path, out_aa, work_dir, seq_type, tool_args, executable=magus_executable)
 
     if dry_run:
-        return {"status": "dry_run", "input": str(gene_path), "cmd": cmd, "tool_cmd": " ".join(cmd), "warnings": [], "wall_time": 0.0}
+        return {"status": "dry_run", "input": str(gene_path), "cmd": cmd, "tool_cmd": shlex.join(cmd), "warnings": [], "wall_time": 0.0}
 
     start = time.monotonic()
     try:
@@ -370,7 +365,7 @@ def _align_one(
                     "status": "skipped",
                     "input": str(gene_path),
                     "reason": f"mafft exited with code {proc.returncode}: {proc.stderr[:200]}",
-                    "tool_cmd": " ".join(cmd),
+                    "tool_cmd": shlex.join(cmd),
                     "tool_stdout": proc.stdout,
                     "tool_stderr": proc.stderr,
                     "wall_time": wall_time,
@@ -395,7 +390,7 @@ def _align_one(
                     "status": "skipped",
                     "input": str(gene_path),
                     "reason": f"magus exited with code {proc.returncode}: {proc.stderr[:200]}",
-                    "tool_cmd": " ".join(cmd),
+                    "tool_cmd": shlex.join(cmd),
                     "tool_stdout": proc.stdout,
                     "tool_stderr": proc.stderr,
                     "wall_time": wall_time,
@@ -407,7 +402,7 @@ def _align_one(
             "status": "skipped",
             "input": str(gene_path),
             "reason": str(exc),
-            "tool_cmd": " ".join(cmd),
+            "tool_cmd": shlex.join(cmd),
             "tool_stdout": "",
             "tool_stderr": "",
             "wall_time": time.monotonic() - start,
@@ -420,7 +415,7 @@ def _align_one(
             "input": str(gene_path),
             "reason": "; ".join(warnings),
             "output_aa": str(out_aa),
-            "tool_cmd": " ".join(cmd),
+            "tool_cmd": shlex.join(cmd),
             "tool_stdout": stdout,
             "tool_stderr": stderr,
             "wall_time": wall_time,
@@ -434,7 +429,8 @@ def _align_one(
         "n_taxa": n_taxa,
         "alignment_length": alignment_length,
         "wall_time": wall_time,
-        "tool_cmd": " ".join(cmd),
+        "cmd": cmd,
+        "tool_cmd": shlex.join(cmd),
         "tool_stdout": stdout,
         "tool_stderr": stderr,
         "warnings": warnings,
@@ -549,6 +545,8 @@ def _backtrans_one(
         return {
             "status": "skipped",
             "reason": f"trimal error: {exc}",
+            "cmd": cmd,
+            "tool_cmd": shlex.join(cmd),
             "tool_stdout": "",
             "tool_stderr": "",
             "wall_time": time.monotonic() - start,
@@ -558,6 +556,8 @@ def _backtrans_one(
         return {
             "status": "skipped",
             "reason": f"trimal -backtrans exited with code {proc.returncode}: {proc.stderr[:300]}",
+            "cmd": cmd,
+            "tool_cmd": shlex.join(cmd),
             "tool_stdout": proc.stdout,
             "tool_stderr": proc.stderr,
             "wall_time": wall_time,
@@ -566,7 +566,8 @@ def _backtrans_one(
     return {
         "status": "success",
         "output_nt": str(output_nt_path),
-        "tool_cmd": " ".join(cmd),
+        "cmd": cmd,
+        "tool_cmd": shlex.join(cmd),
         "tool_stdout": proc.stdout,
         "tool_stderr": proc.stderr,
         "wall_time": wall_time,
@@ -746,7 +747,7 @@ def run_align(
         _cmd_parts.append("--dry-run")
     if quiet:
         _cmd_parts.append("--quiet")
-    full_command = " ".join(_cmd_parts)
+    full_command = shlex.join(_cmd_parts)
 
     resolved = _resolved_align_params(
         seq_dir=seq_dir,
@@ -1029,7 +1030,7 @@ def run_align(
                     "input": r["input"],
                     "output_aa": r.get("output_aa"),
                     "output_nt": r.get("output_nt"),
-                    "cmd": r.get("cmd") if isinstance(r.get("cmd"), list) else shlex.split(r.get("tool_cmd", "")),
+                    "cmd": r.get("cmd", []),
                     "log_file": f"logs/{Path(r['input']).stem}.log",
                     "n_taxa": r.get("n_taxa", 0),
                     "alignment_length": r.get("alignment_length", 0),

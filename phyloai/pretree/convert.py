@@ -52,7 +52,7 @@ def _build_convert_command(
         parts.append("--overwrite")
     if quiet:
         parts.append("--quiet")
-    return " ".join(parts)
+    return shlex.join(parts)
 
 
 def convert_input(

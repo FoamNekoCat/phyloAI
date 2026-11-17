@@ -365,3 +365,22 @@ def test_sample_counter_recovers_from_file_replacement(tmp_path):
     with open(f, "a") as fh:
         fh.write("10\t0.5\t0.02\n")
     assert c.count(f) == 1
+
+
+def test_mcmc_dry_run_quotes_hessian_directory(tmp_path, monkeypatch):
+    import shlex
+    import sys
+    from phyloai.posttree import dating_mcmc
+
+    hessian = tmp_path / "Hessian's input with spaces"
+    hessian.mkdir()
+    (hessian / "iqtree.dummy.phy").write_text(DUMMY_PHY_AA)
+    (hessian / "iqtree.rooted.nwk").write_text("(sp1,sp2,sp3);")
+    (hessian / "iqtree.mcmctree.hessian").write_text("hessian")
+    monkeypatch.setattr(dating_mcmc, "_detect_mcmctree_version", lambda _: "4.10")
+    result = dating_mcmc.run_mcmc(
+        hessian_dir=hessian, output_dir=tmp_path / "out", mcmctree_path=sys.executable, dry_run=True,
+    )
+    assert result["status"] == "success"
+    argv = shlex.split(result["command"])
+    assert argv[argv.index("--hessian-dir") + 1] == str(hessian)

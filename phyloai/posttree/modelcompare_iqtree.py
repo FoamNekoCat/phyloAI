@@ -469,7 +469,7 @@ def run_modelcompare_iqtree(
         cli_parts += ["--heterogeneous-model", ",".join(heterogeneous_models), "--het-mrate", het_mrate_norm]
     if iqtree_path:
         cli_parts += ["--iqtree-path", iqtree_path]
-    if tool_args:
+    if tool_args is not None:
         cli_parts += ["--tool-args", tool_args]
     if overwrite:
         cli_parts.append("--overwrite")

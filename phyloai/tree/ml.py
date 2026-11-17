@@ -559,16 +559,13 @@ def run_fasttree(
             cmd_parts.extend(["-t", str(threads)])
         if fasttree_path:
             cmd_parts.extend(["--fasttree-path", fasttree_path])
-        if tool_args:
-            if " " in tool_args:
-                cmd_parts.append(f"--tool-args '{tool_args}'")
-            else:
-                cmd_parts.extend(["--tool-args", tool_args])
+        if tool_args is not None:
+            cmd_parts.extend(["--tool-args", tool_args])
         if overwrite:
             cmd_parts.append("--overwrite")
         checkpoint = build_initial_checkpoint(
             step="tree.ml.fasttree",
-            command=" ".join(cmd_parts),
+            command=shlex.join(cmd_parts),
             params=resolved_params,
             inputs=found,
             trees_dir=trees_dir,
@@ -762,18 +759,15 @@ def _assemble_result(
         cmd_parts.extend(["-t", str(threads)])
     if fasttree_path:
         cmd_parts.extend(["--fasttree-path", fasttree_path])
-    if tool_args:
-        if " " in tool_args:
-            cmd_parts.append(f"--tool-args '{tool_args}'")
-        else:
-            cmd_parts.extend(["--tool-args", tool_args])
+    if tool_args is not None:
+        cmd_parts.extend(["--tool-args", tool_args])
     if overwrite:
         cmd_parts.append("--overwrite")
     if dry_run:
         cmd_parts.append("--dry-run")
     if resume:
         cmd_parts.append("--resume")
-    cmd_str = " ".join(cmd_parts)
+    cmd_str = shlex.join(cmd_parts)
 
     if batch_mode:
         ok_files = []

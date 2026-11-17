@@ -84,3 +84,14 @@ def test_get_command_schema() -> None:
     assert schema["name"] == "doctor"
     assert "output_format" in schema["inputSchema"]["properties"]
     assert "error" in get_command_schema("missing")
+
+
+def test_missing_report_suggests_replayable_command(tmp_path: Path) -> None:
+    import re
+    import shlex
+
+    directory = tmp_path / "run's data $HOME;"
+    result = read_report(str(directory))
+    assert result["status"] == "error"
+    command = re.search(r"Run `(.+)` to generate it", result["message"]).group(1)
+    assert shlex.split(command) == ["phyloai", "report", "--run-dir", str(directory.resolve())]
