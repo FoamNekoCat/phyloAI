@@ -665,7 +665,7 @@ def align_command(
             )
         for item in payload["data"].get("files", []):
             if item.get("cmd"):
-                click.echo(" ".join(item["cmd"]))
+                click.echo(shlex.join(item["cmd"]))
         return
 
     result_path = output_dir / "result.json"
@@ -1378,7 +1378,7 @@ def metrics_plot_command(
         cmd_parts.append("--overwrite")
     payload = {
         "status": "success",
-        "command": " ".join(cmd_parts),
+        "command": shlex.join(cmd_parts),
         "wall_time": round(time.monotonic() - start, 3), "tool_versions": {},
         "params": {"csv": str(csv_path), "input_format": input_format, "metric": metric, "bins": bins,
                    "tukey_k": tukey_k, "n_filtered": n_filtered,
@@ -1517,14 +1517,14 @@ def metrics_correlate_command(
         cmd_parts.extend(["--cluster-rectangles", str(cluster_rectangles)])
     cmd_parts.extend(["--cmap", cmap, "--fmt", fmt])
     cmd_parts.extend(["--fig-width", str(fig_width), "--fig-height", str(fig_height), "--dpi", str(dpi), "--font-size", str(font_size), "--label-angle", str(label_angle)])
-    if title:
+    if title is not None:
         cmd_parts.extend(["--title", title])
     cmd_parts.extend(["--output-dir", str(output_dir)])
     if overwrite:
         cmd_parts.append("--overwrite")
     payload = {
         "status": "success",
-        "command": " ".join(cmd_parts),
+        "command": shlex.join(cmd_parts),
         "wall_time": round(time.monotonic() - start, 3), "tool_versions": {},
         "params": {"csv": str(csv_path), "input_format": input_format, "metrics": metrics,
                    "include_freq": include_freq, "include_sd": include_sd, "method": method,

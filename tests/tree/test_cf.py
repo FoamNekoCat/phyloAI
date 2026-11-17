@@ -557,6 +557,32 @@ def test_run_cf_dry_run_gcf_produces_payload(tmp_path: Path) -> None:
         "overwrite", "dry_run", "iqtree_path", "wastral_path", "quiet",
     })
 
+def test_cf_command_round_trips_special_paths(tmp_path: Path) -> None:
+    import shlex
+
+    from phyloai.tree.cf import run_cf
+
+    work = tmp_path / "space 'quoted; $path"
+    work.mkdir()
+    ref_tree = work / "reference tree.nwk"
+    gene_tree = work / "gene tree.nwk"
+    ref_tree.write_text("(A,B);")
+    gene_tree.write_text("(A,B);")
+    executable = work / "iqtree3 executable"
+    executable.write_text("runtime fixture")
+    executable.chmod(0o755)
+    iqtree_path = str(executable)
+
+    payload = run_cf(
+        cf_mode="gcf", ref_tree=ref_tree, tree=gene_tree,
+        output_dir=work / "out dir", iqtree_path=iqtree_path,
+        dry_run=True, quiet=True,
+    )
+    command = shlex.split(payload["command"])
+    assert command[command.index("--ref-tree") + 1] == str(ref_tree.resolve())
+    assert command[command.index("--iqtree-path") + 1] == iqtree_path
+    assert isinstance(payload["data"]["cmd"], list)
+
 
 def test_run_cf_dry_run_qcf_produces_payload(tmp_path: Path) -> None:
     from phyloai.tree.cf import run_cf

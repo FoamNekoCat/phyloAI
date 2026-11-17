@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -125,7 +126,7 @@ def run_bi_tracecomp(
         _cmd_tokens.append("--dry-run")
     if quiet:
         _cmd_tokens.append("--quiet")
-    command_str = " ".join(_cmd_tokens)
+    command_str = shlex.join(_cmd_tokens)
 
     if dry_run:
         cmd = ["tracecomp", "-x", str(burnin)]
@@ -174,7 +175,7 @@ def run_bi_tracecomp(
         cmd.append(os.path.relpath(chain_dir / f"{name}.trace", output_dir))
 
     if not quiet:
-        print(f"PhyloAI: executing {' '.join(cmd)}")
+        print(f"PhyloAI: executing {shlex.join(cmd)}")
 
     proc = subprocess.run(
         cmd,

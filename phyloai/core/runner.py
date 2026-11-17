@@ -1,6 +1,7 @@
 """Unified external tool call interface."""
 
 from __future__ import annotations
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -20,11 +21,12 @@ class Runner:
         cwd: Optional[Path] = None,
         env: Optional[dict] = None,
     ) -> ToolResult:
-        command_str = " ".join(str(c) for c in cmd)
+        argv = [str(c) for c in cmd]
+        command_str = shlex.join(argv)
         start = time.monotonic()
         try:
             proc = subprocess.run(
-                [str(c) for c in cmd],
+                argv,
                 capture_output=True,
                 text=True,
                 timeout=self.timeout,

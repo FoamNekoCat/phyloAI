@@ -353,6 +353,25 @@ def test_run_bi_dry_run_fasta_produces_chain_cmds(tmp_path: Path):
     assert "chain1" in payload["data"]["chain_cmds"]
 
 
+def test_run_bi_dry_run_chain_argv_preserves_special_paths(tmp_path: Path):
+    import shlex
+
+    work = tmp_path / "space 'quoted; $matrix"
+    work.mkdir()
+    matrix = work / "matrix input.phy"
+    matrix.write_text("2 3\na AAA\nb AAA\n")
+    payload = run_bi_pb(
+        matrix=matrix, output_dir=work / "out dir",
+        start_tree=work / "tree 'one;$root.nwk", dry_run=True, quiet=True,
+    )
+
+    command = shlex.split(payload["command"])
+    assert command[command.index("--matrix") + 1] == str(matrix)
+    assert command[command.index("--start-tree") + 1] == str(work / "tree 'one;$root.nwk")
+    argv = payload["data"]["chain_cmds"]["chain1"]
+    assert str(matrix.resolve()) in argv
+    assert all(isinstance(token, str) for token in argv)
+
 # ---------------------------------------------------------------------------
 # Resume --nsamples override tests
 # ---------------------------------------------------------------------------

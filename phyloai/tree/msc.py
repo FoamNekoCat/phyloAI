@@ -334,18 +334,15 @@ def _assemble_wastral_result(
             cmd_parts.extend(["--tree-boot-max", str(tree_boot_max)])
     if wastral_path:
         cmd_parts.extend(["--wastral-path", str(wastral_path)])
-    if tool_args:
-        if " " in tool_args:
-            cmd_parts.append(f"--tool-args '{tool_args}'")
-        else:
-            cmd_parts.extend(["--tool-args", tool_args])
+    if tool_args is not None:
+        cmd_parts.extend(["--tool-args", tool_args])
     if overwrite:
         cmd_parts.append("--overwrite")
     if outgroup:
         cmd_parts.extend(["--outgroup", outgroup])
     if dry_run:
         cmd_parts.append("--dry-run")
-    cmd_str = " ".join(cmd_parts)
+    cmd_str = shlex.join(cmd_parts)
 
     input_data: dict[str, Any] = {
         "path": str(input_path),

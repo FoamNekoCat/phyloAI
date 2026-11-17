@@ -1401,16 +1401,13 @@ def run_iqtree(
                 iqtree_cmd_parts.extend(["--prefix", prefix])
             if iqtree_path:
                 iqtree_cmd_parts.extend(["--iqtree-path", iqtree_path])
-            if tool_args:
-                if " " in tool_args:
-                    iqtree_cmd_parts.append(f"--tool-args '{tool_args}'")
-                else:
-                    iqtree_cmd_parts.extend(["--tool-args", tool_args])
+            if tool_args is not None:
+                iqtree_cmd_parts.extend(["--tool-args", tool_args])
             if overwrite:
                 iqtree_cmd_parts.append("--overwrite")
             checkpoint = build_initial_iqtree_checkpoint(
                 step="tree.ml.iqtree",
-                command=" ".join(iqtree_cmd_parts),
+                command=shlex.join(iqtree_cmd_parts),
                 params=_resolved_iqtree_params(
                     msa_dir=msa_dir, matrix=matrix, output_dir=output_dir,
                     seq_type=resolved_seq_type, model=model,
@@ -1712,11 +1709,8 @@ def _assemble_iqtree_result(
         cmd_parts.extend(["--prefix", prefix])
     if iqtree_path:
         cmd_parts.extend(["--iqtree-path", iqtree_path])
-    if tool_args:
-        if " " in tool_args:
-            cmd_parts.append(f"--tool-args '{tool_args}'")
-        else:
-            cmd_parts.extend(["--tool-args", tool_args])
+    if tool_args is not None:
+        cmd_parts.extend(["--tool-args", tool_args])
     if overwrite:
         cmd_parts.append("--overwrite")
     if dry_run:
@@ -1725,7 +1719,7 @@ def _assemble_iqtree_result(
         cmd_parts.append("--resume")
     if keep_extra:
         cmd_parts.append("--keep-extra")
-    cmd_str = " ".join(cmd_parts)
+    cmd_str = shlex.join(cmd_parts)
 
     workflow = _classify_workflow(
         modelfinder=modelfinder, model=model, seq_type=resolved_seq_type,

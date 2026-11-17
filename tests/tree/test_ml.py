@@ -366,6 +366,30 @@ def test_run_fasttree_single_dry_run(tmp_path: Path) -> None:
     assert "output" in payload["data"]
 
 
+def test_fasttree_dry_run_command_round_trips_special_paths(tmp_path: Path) -> None:
+    import shlex
+
+    from phyloai.tree.ml import run_fasttree
+
+    work = tmp_path / "space 'quoted" / "semi; $folder"
+    work.mkdir(parents=True)
+    matrix = work / "matrix input.fa"
+    matrix.write_text(">a\nMKTLLL\n>b\nMKTLLL\n")
+    executable = work / "FastTree executable"
+    executable.write_text("runtime fixture")
+    executable.chmod(0o755)
+    fasttree_path = str(executable)
+    payload = run_fasttree(
+        matrix=matrix, output_dir=work / "out dir", seq_type="AA", model="lg",
+        fasttree_path=fasttree_path, dry_run=True, quiet=True,
+    )
+
+    displayed = shlex.split(payload["command"])
+    assert displayed[displayed.index("--matrix") + 1] == str(matrix)
+    assert displayed[displayed.index("--fasttree-path") + 1] == fasttree_path
+    assert payload["data"]["cmd"][-1] == str(matrix)
+
+
 def test_run_fasttree_batch_auto_detects_mixed_and_fails(tmp_path: Path) -> None:
     from phyloai.tree.ml import run_fasttree
 

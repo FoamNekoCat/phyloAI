@@ -1389,6 +1389,30 @@ def test_run_iqtree_batch_dry_run(tmp_path: Path) -> None:
         assert "cmd" in f
 
 
+def test_iqtree_dry_run_command_round_trips_special_paths(tmp_path: Path) -> None:
+    import shlex
+
+    from phyloai.tree.ml_iqtree import run_iqtree
+
+    work = tmp_path / "space 'quoted; $msa"
+    work.mkdir()
+    matrix = work / "matrix input.fa"
+    matrix.write_text(">a\nMKTLLL\n>b\nMKTLLL\n")
+    executable = work / "iqtree3 executable"
+    executable.write_text("runtime fixture")
+    executable.chmod(0o755)
+    iqtree_path = str(executable)
+    payload = run_iqtree(
+        matrix=matrix, output_dir=work / "out dir", seq_type="AA", model="LG",
+        iqtree_path=iqtree_path, dry_run=True, quiet=True,
+    )
+
+    command = shlex.split(payload["command"])
+    assert command[command.index("--matrix") + 1] == str(matrix)
+    assert command[command.index("--iqtree-path") + 1] == iqtree_path
+    assert isinstance(payload["data"]["cmd"], list)
+    assert str(matrix.resolve()) in payload["data"]["cmd"]
+
 def test_run_iqtree_heterogeneous_rejected_in_batch(tmp_path: Path) -> None:
     from phyloai.tree.ml_iqtree import run_iqtree
 
@@ -1985,3 +2009,65 @@ def test_run_validations_non_quiet_emits_warnings() -> None:
             quiet=False,
         )
         assert len(w) >= 1
+
+
+def test_batch_resume_does_not_execute_recorded_command(tmp_path: Path, monkeypatch) -> None:
+    import json
+    import shlex
+    import subprocess
+    from concurrent.futures import Future
+    from phyloai.tree import ml_iqtree
+
+    inputs = tmp_path / "input's alignments"
+    inputs.mkdir()
+    matrix = inputs / "gene one.fa"
+    matrix.write_text(">a\nMKTLLL\n>b\nMKTVLL\n")
+    output = tmp_path / "output's data"
+    received = []
+
+    class InterruptedPool:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            raise KeyboardInterrupt
+
+        def __exit__(self, *args):
+            return False
+
+    class InlinePool(InterruptedPool):
+        def __enter__(self):
+            return self
+
+        def submit(self, function, **kwargs):
+            future = Future()
+            future.set_result(function(**kwargs))
+            return future
+
+    monkeypatch.setattr(ml_iqtree, "_resolve_iqtree_path", lambda *args: "iqtree3")
+    monkeypatch.setattr(ml_iqtree, "_detect_iqtree_version", lambda *args: {"iqtree3": "fixture"})
+    monkeypatch.setattr(ml_iqtree, "ProcessPoolExecutor", InterruptedPool)
+    kwargs = dict(msa_dir=inputs, output_dir=output, model="LG", seq_type="AA", threads=1, boot=0, quiet=True)
+    with pytest.raises(KeyboardInterrupt):
+        ml_iqtree.run_iqtree(**kwargs)
+    checkpoint_path = output / "checkpoint.json"
+    checkpoint = json.loads(checkpoint_path.read_text())
+    recorded = shlex.split(checkpoint["command"])
+    assert recorded[recorded.index("--msa-dir") + 1] == str(inputs)
+    checkpoint["command"] = 'broken " metadata --threads 999'
+    checkpoint_path.write_text(json.dumps(checkpoint))
+
+    def fail_backend(argv, **kwargs):
+        received.append(argv)
+        return subprocess.CompletedProcess(argv, 7, stdout="", stderr="runtime fixture failure")
+
+    monkeypatch.setattr(ml_iqtree, "ProcessPoolExecutor", InlinePool)
+    monkeypatch.setattr(ml_iqtree.subprocess, "run", fail_backend)
+    result = ml_iqtree.run_iqtree(**kwargs, resume=True)
+    command, = received
+    assert command[command.index("-s") + 1] == str(matrix.resolve())
+    assert command[command.index("-T") + 1] == "1"
+    assert command[command.index("-m") + 1] == "LG+F+R4"
+    assert "999" not in command
+    assert result["status"] == "error"
+    assert json.loads(checkpoint_path.read_text())["command"] == checkpoint["command"]

@@ -59,6 +59,10 @@ Each command writes its own output directory. The important files are usually
 This makes failed or partial runs easier to inspect, resume, or explain with an
 AI assistant.
 
+Recorded commands use POSIX shell quoting, and `cmd` lists retain individual
+arguments. Resume uses validated parameters and task state. Command previews may
+contain temporary-file placeholders.
+
 ## Installation
 
 ```bash

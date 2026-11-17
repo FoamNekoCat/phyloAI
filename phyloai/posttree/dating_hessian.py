@@ -284,7 +284,7 @@ def run_hessian(
     if dry_run:
         return {
             "status": "success",
-            "command": " ".join(cmd),
+            "command": shlex.join(cmd),
             "wall_time": 0.0,
             "tool_versions": tool_versions_iqtree,
             "params": {"seq_type": seq_type, "n_partitions": n_partitions},
@@ -326,7 +326,7 @@ def run_hessian(
     if missing or proc.returncode != 0:
         return {
             "status": "error",
-            "command": " ".join(cmd),
+            "command": shlex.join(cmd),
             "wall_time": time.time() - t0,
             "tool_versions": tool_versions_iqtree,
             "params": {"seq_type": seq_type, "n_partitions": n_partitions},
@@ -339,7 +339,7 @@ def run_hessian(
     wall = time.time() - t0
     return {
         "status": "success",
-        "command": " ".join(cmd),
+        "command": shlex.join(cmd),
         "wall_time": wall,
         "tool_versions": tool_versions_iqtree,
         "params": {

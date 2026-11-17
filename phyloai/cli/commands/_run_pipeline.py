@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import time as _time
 from pathlib import Path
@@ -314,7 +315,7 @@ def execute_pipeline(
         parts.append("--dry-run")
     if quiet:
         parts.append("--quiet")
-    command_str = " ".join(parts)
+    command_str = shlex.join(parts)
 
     # --- Dry-run: print step list (before any directory checks) ---
     step_defs = _STEP_DEFINITIONS[(mode, speed)]

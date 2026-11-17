@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -320,7 +321,7 @@ def run_bi_readpb(
         _cmd_tokens.append("--dry-run")
     if quiet:
         _cmd_tokens.append("--quiet")
-    command_str = " ".join(_cmd_tokens)
+    command_str = shlex.join(_cmd_tokens)
 
     if dry_run:
         from phyloai.tree.bi import _build_x_flag

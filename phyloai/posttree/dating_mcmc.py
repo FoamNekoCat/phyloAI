@@ -4,6 +4,7 @@ from __future__ import annotations
 import os as _os
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import threading
@@ -423,7 +424,7 @@ def run_mcmc(
     if dry_run:
         return {
             "status": "success",
-            "command": f"phyloai posttree dating mcmc --hessian-dir {hessian_dir}",
+            "command": shlex.join(["phyloai", "posttree", "dating", "mcmc", "--hessian-dir", str(hessian_dir)]),
             "wall_time": 0.0,
             "tool_versions": {"mcmctree": mcmctree_version},
             "params": {
@@ -627,7 +628,7 @@ def run_mcmc(
     )
     return {
         "status": "error" if posterior_failed else "success",
-        "command": f"phyloai posttree dating mcmc --hessian-dir {hessian_dir}",
+        "command": shlex.join(["phyloai", "posttree", "dating", "mcmc", "--hessian-dir", str(hessian_dir)]),
         "wall_time": wall,
         "tool_versions": {"mcmctree": mcmctree_version},
         "params": {

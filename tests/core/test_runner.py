@@ -47,3 +47,17 @@ def test_runner_captures_stderr():
     )
     assert result.success is False
     assert result.stderr != "" or result.returncode != 0
+
+
+def test_runner_records_shell_escaped_command_for_special_arguments():
+    import json
+    import shlex
+    import sys
+
+    values = ["with space", "single'quote", 'double"quote', "tab\tvalue", "", "进化树", "$HOME;touch x", r"C:\data\sample"]
+    argv = [sys.executable, "-c", "import json,sys;print(json.dumps(sys.argv[1:]))", *values]
+    result = Runner().run(argv, tool_name="python")
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == values
+    assert shlex.split(result.command) == argv

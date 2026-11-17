@@ -442,7 +442,7 @@ def _assemble_topology_result(
     cmd_parts.extend(["-t", str(params.get("threads", 4))])
     if params.get("iqtree_path"):
         cmd_parts.extend(["--iqtree-path", params["iqtree_path"]])
-    if params.get("tool_args"):
+    if params.get("tool_args") is not None:
         cmd_parts.extend(["--tool-args", params["tool_args"]])
     if params.get("overwrite"):
         cmd_parts.append("--overwrite")
@@ -635,7 +635,7 @@ def _build_partial_result(
     cmd_parts.extend(["-t", str(threads)])
     if iqtree_path:
         cmd_parts.extend(["--iqtree-path", iqtree_path])
-    if tool_args:
+    if tool_args is not None:
         cmd_parts.extend(["--tool-args", tool_args])
     if overwrite:
         cmd_parts.append("--overwrite")

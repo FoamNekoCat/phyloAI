@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -97,7 +98,7 @@ def run_bi_bpcomp(
         _cmd_tokens.append("--dry-run")
     if quiet:
         _cmd_tokens.append("--quiet")
-    command_str = " ".join(_cmd_tokens)
+    command_str = shlex.join(_cmd_tokens)
 
     if dry_run:
         from phyloai.tree.bi import _build_x_flag
@@ -153,7 +154,7 @@ def run_bi_bpcomp(
         cmd.append(os.path.relpath(chain_dir / name, output_dir))
 
     if not quiet:
-        print(f"PhyloAI: executing {' '.join(cmd)}")
+        print(f"PhyloAI: executing {shlex.join(cmd)}")
 
     proc = subprocess.run(cmd, cwd=output_dir, capture_output=False)
     if proc.returncode != 0:

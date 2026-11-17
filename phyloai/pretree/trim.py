@@ -141,14 +141,15 @@ def _read_msa_col_count(path: Path) -> int:
     return 0
 
 
-def _make_success_result(msa_path: Path, aa_out: Path, nt_out: Path | None, *, cmd: str, wall_time: float, tool_stderr: str, tool_stdout: str = "", warnings: list[str], length_before: int) -> dict[str, Any]:
+def _make_success_result(msa_path: Path, aa_out: Path, nt_out: Path | None, *, cmd: list[str], wall_time: float, tool_stderr: str, tool_stdout: str = "", warnings: list[str], length_before: int) -> dict[str, Any]:
     combined = _merge_tool_output(tool_stdout, tool_stderr)
     return {
         "status": "success",
         "input": str(msa_path),
         "output_aa": str(aa_out),
         "output_nt": str(nt_out) if nt_out else None,
-        "tool_cmd": cmd,
+        "cmd": cmd,
+        "tool_cmd": shlex.join(cmd),
         "tool_stderr": combined,
         "tool_stdout": tool_stdout,
         "wall_time": wall_time,
@@ -250,8 +251,9 @@ def _trim_one_trimal(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, 
         if reason:
             return {"status": "skipped", "input": str(msa_path), "reason": reason}
         if dry_run:
-            method_part = f"-{method}" if method else ""
-            return {"status": "dry_run", "input": str(msa_path), "cmd": f"[CODON] trimal -in <temp_aa_msa> -out {nt_out or aa_out} {method_part} -backtrans <temp_cds> -ignorestopcodon", "codon_warnings": warnings}
+            cmd = _build_trimal_cmd(Path("<temp_aa_msa>"), nt_out or aa_out, method, executable, Path("<temp_cds>"))
+            cmd.extend(_split_tool_args(tool_args, "trimal"))
+            return {"status": "dry_run", "input": str(msa_path), "cmd": "[CODON] " + shlex.join(cmd), "codon_warnings": warnings}
         with tempfile.TemporaryDirectory(prefix="phyloai_trim_") as tmpdir:
             tmp_aa = Path(tmpdir) / f"{gene}_aa.fa"
             tmp_cds = Path(tmpdir) / f"{gene}_cds.fa"
@@ -263,10 +265,10 @@ def _trim_one_trimal(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, 
             cmd.extend(_split_tool_args(tool_args, "trimal"))
             proc, wall, err = _run_cmd(cmd)
             if err or proc is None or proc.returncode != 0:
-                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("trimal", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("trimal", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
             aa_out.parent.mkdir(parents=True, exist_ok=True)
             SeqIO.write(_translate_codon_msa(list(SeqIO.parse(str(target_nt), "fasta"))), str(aa_out), "fasta")
-            return _make_success_result(msa_path, aa_out, nt_out, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
+            return _make_success_result(msa_path, aa_out, nt_out, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
 
     if nt_path is not None and seq_type == "AA":
         aa_out.parent.mkdir(parents=True, exist_ok=True)
@@ -275,7 +277,7 @@ def _trim_one_trimal(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, 
         if dry_run:
             cmd_nt = _build_trimal_cmd(msa_path, nt_out or aa_out_dir / f"{gene}_nt.fa", method, executable, nt_path)
             cmd_nt.extend(_split_tool_args(tool_args, "trimal"))
-            return {"status": "dry_run", "input": str(msa_path), "cmd": " ".join(cmd_aa) + " && " + " ".join(cmd_nt)}
+            return {"status": "dry_run", "input": str(msa_path), "cmd": shlex.join(cmd_aa) + " && " + shlex.join(cmd_nt)}
         with tempfile.TemporaryDirectory(prefix="phyloai_trim_") as tmpdir:
             gapless_nt = Path(tmpdir) / f"{gene}_cds.fa"
             _write_gapless_fasta(nt_path, gapless_nt)
@@ -283,14 +285,14 @@ def _trim_one_trimal(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, 
             cmd_nt.extend(_split_tool_args(tool_args, "trimal"))
             proc_aa, wall_aa, err_aa = _run_cmd(cmd_aa)
             if err_aa or proc_aa is None or proc_aa.returncode != 0:
-                return {"status": "skipped", "input": str(msa_path), "reason": err_aa or _tool_failure_reason("trimal (AA)", proc_aa.returncode, proc_aa.stderr), "tool_stderr": "" if proc_aa is None else proc_aa.stderr, "wall_time": wall_aa, "tool_cmd": " ".join(cmd_aa)}
+                return {"status": "skipped", "input": str(msa_path), "reason": err_aa or _tool_failure_reason("trimal (AA)", proc_aa.returncode, proc_aa.stderr), "tool_stderr": "" if proc_aa is None else proc_aa.stderr, "wall_time": wall_aa, "tool_cmd": shlex.join(cmd_aa)}
             if nt_out:
                 nt_out.parent.mkdir(parents=True, exist_ok=True)
             proc_nt, wall_nt, err_nt = _run_cmd(cmd_nt)
             wall = wall_aa + wall_nt
             if err_nt or proc_nt is None or proc_nt.returncode != 0:
-                return {"status": "skipped", "input": str(msa_path), "reason": err_nt or _tool_failure_reason("trimal (NT backtrans)", proc_nt.returncode, proc_nt.stderr), "tool_stderr": "" if proc_nt is None else proc_nt.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd_nt)}
-            return _make_success_result(msa_path, aa_out, nt_out, cmd=" ".join(cmd_nt), wall_time=wall, tool_stdout=proc_nt.stdout, tool_stderr=proc_nt.stderr, warnings=[], length_before=length_before)
+                return {"status": "skipped", "input": str(msa_path), "reason": err_nt or _tool_failure_reason("trimal (NT backtrans)", proc_nt.returncode, proc_nt.stderr), "tool_stderr": "" if proc_nt is None else proc_nt.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd_nt)}
+            return _make_success_result(msa_path, aa_out, nt_out, cmd=cmd_nt, wall_time=wall, tool_stdout=proc_nt.stdout, tool_stderr=proc_nt.stderr, warnings=[], length_before=length_before)
 
     cmd = _build_trimal_cmd(msa_path, aa_out, method, executable)
     cmd.extend(_split_tool_args(tool_args, "trimal"))
@@ -299,8 +301,8 @@ def _trim_one_trimal(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, 
     aa_out.parent.mkdir(parents=True, exist_ok=True)
     proc, wall, err = _run_cmd(cmd)
     if err or proc is None or proc.returncode != 0:
-        return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("trimal", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
-    return _make_success_result(msa_path, aa_out, None, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
+        return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("trimal", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
+    return _make_success_result(msa_path, aa_out, None, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
 
 
 def _infer_kept_columns(original_records: list[SeqRecord], trimmed_records: list[SeqRecord]) -> list[int]:
@@ -360,17 +362,17 @@ def _trim_one_bmge(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, se
         cmd.extend(_split_tool_args(tool_args, "bmge"))
         proc, wall, err = _run_cmd(cmd)
         if err or proc is None or proc.returncode != 0:
-            return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("BMGE", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+            return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("BMGE", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
         if not primary.exists():
-            return {"status": "skipped", "input": str(msa_path), "reason": f"BMGE exited 0 but did not create output file: {primary}", "tool_stderr": proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+            return {"status": "skipped", "input": str(msa_path), "reason": f"BMGE exited 0 but did not create output file: {primary}", "tool_stderr": proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
         if is_dual and nt_out and codon_records is not None and aa_records_for_projection is not None:
             try:
                 kept_cols = _infer_kept_columns(aa_records_for_projection, list(SeqIO.parse(str(aa_out), "fasta")))
             except ValueError as exc:
-                return {"status": "skipped", "input": str(msa_path), "reason": str(exc), "tool_stderr": proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+                return {"status": "skipped", "input": str(msa_path), "reason": str(exc), "tool_stderr": proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
             nt_out.parent.mkdir(parents=True, exist_ok=True)
             SeqIO.write(_project_columns_onto_nt_msa(codon_records, kept_cols), str(nt_out), "fasta")
-        return _make_success_result(msa_path, aa_out, nt_out, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
+        return _make_success_result(msa_path, aa_out, nt_out, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
 
 
 def _trim_one_clipkit(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None, nt_path: Path | None, mode: str, seq_type: str, tool_args: str | None, dry_run: bool, executable: str = "clipkit") -> dict[str, Any]:
@@ -393,10 +395,10 @@ def _trim_one_clipkit(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None,
             cmd.extend(_split_tool_args(tool_args, "clipkit"))
             proc, wall, err = _run_cmd(cmd)
             if err or proc is None or proc.returncode != 0:
-                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
             shutil.copy2(tmp_aa, aa_out)
             SeqIO.write(_project_columns_onto_nt_msa(list(SeqIO.parse(str(nt_path), "fasta")), _parse_clipkit_log(log)), str(nt_out), "fasta")
-            return _make_success_result(msa_path, aa_out, nt_out, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
+            return _make_success_result(msa_path, aa_out, nt_out, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
     if seq_type == "CODON":
         nt_primary = nt_out or aa_out
         if dry_run:
@@ -414,10 +416,10 @@ def _trim_one_clipkit(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None,
             cmd.extend(_split_tool_args(tool_args, "clipkit"))
             proc, wall, err = _run_cmd(cmd)
             if err or proc is None or proc.returncode != 0:
-                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
+                return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
             aa_out.parent.mkdir(parents=True, exist_ok=True)
             SeqIO.write(_translate_codon_msa(list(SeqIO.parse(str(nt_primary), "fasta"))), str(aa_out), "fasta")
-            return _make_success_result(msa_path, aa_out, nt_out, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
+            return _make_success_result(msa_path, aa_out, nt_out, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=warnings, length_before=length_before)
     cmd = _build_clipkit_cmd(msa_path, aa_out, mode, False, None, executable)
     cmd.extend(_split_tool_args(tool_args, "clipkit"))
     if dry_run:
@@ -425,8 +427,8 @@ def _trim_one_clipkit(msa_path: Path, aa_out_dir: Path, nt_out_dir: Path | None,
     aa_out.parent.mkdir(parents=True, exist_ok=True)
     proc, wall, err = _run_cmd(cmd)
     if err or proc is None or proc.returncode != 0:
-        return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": " ".join(cmd)}
-    return _make_success_result(msa_path, aa_out, None, cmd=" ".join(cmd), wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
+        return {"status": "skipped", "input": str(msa_path), "reason": err or _tool_failure_reason("clipkit", proc.returncode, proc.stderr), "tool_stderr": "" if proc is None else proc.stderr, "wall_time": wall, "tool_cmd": shlex.join(cmd)}
+    return _make_success_result(msa_path, aa_out, None, cmd=cmd, wall_time=wall, tool_stdout=proc.stdout, tool_stderr=proc.stderr, warnings=[], length_before=length_before)
 
 
 def verify_trim_outputs(aa_path: Path, nt_path: Path | None) -> bool:
@@ -665,7 +667,7 @@ def run_trim(msa_dir: Path, output_dir: Path, tool: str = "trimal", seq_type: st
                 task_id = Path(result.get("input", str(gene_path))).stem
                 if result["status"] == "dry_run":
                     cmd = result.get("cmd", "")
-                    dry_cmds.append(" ".join(cmd) if isinstance(cmd, list) else str(cmd))
+                    dry_cmds.append(shlex.join(cmd) if isinstance(cmd, list) else str(cmd))
                 elif result["status"] == "skipped":
                     skipped.append({"path": result.get("input", str(gene_path)), "reason": result.get("reason", "unknown")})
                     if ckpt_write and task_id in to_run_set:
@@ -741,7 +743,7 @@ def _build_trim_command(params: dict[str, Any]) -> str:
             parts.extend(["--clipkit-method", str(params["clipkit_method"])])
         if params.get("clipkit_path"):
             parts.extend(["--clipkit-path", str(params["clipkit_path"])])
-    if params.get("tool_args"):
+    if params.get("tool_args") is not None:
         parts.extend(["--tool-args", params["tool_args"]])
     if params.get("overwrite"):
         parts.append("--overwrite")
@@ -751,7 +753,7 @@ def _build_trim_command(params: dict[str, Any]) -> str:
         parts.append("--dry-run")
     if params.get("quiet"):
         parts.append("--quiet")
-    return " ".join(parts)
+    return shlex.join(parts)
 
 
 def _build_trim_payload(*, file_results: list[dict[str, Any]], skipped: list[dict[str, str]], params: dict[str, Any], global_warnings: list[str], wall_time: float, tool_versions: dict[str, str], dry_run_cmds: list[str] | None = None) -> dict[str, Any]:
@@ -766,7 +768,7 @@ def _build_trim_payload(*, file_results: list[dict[str, Any]], skipped: list[dic
     files = []
     for r in file_results:
         locus = Path(r["input"]).stem
-        tool_cmd = r.get("tool_cmd", "")
+        cmd = r.get("cmd")
         entry = {
             "gene": locus,
             "length_before": r.get("length_before", 0),
@@ -775,8 +777,8 @@ def _build_trim_payload(*, file_results: list[dict[str, Any]], skipped: list[dic
             "outputs": [out for out in [r.get("output_aa"), r.get("output_nt")] if out],
             "log_file": f"logs/{locus}.log",
         }
-        if tool_cmd:
-            entry["cmd"] = shlex.split(tool_cmd)
+        if cmd is not None:
+            entry["cmd"] = cmd
             entry["wall_time"] = r.get("wall_time", 0.0)
         files.append(entry)
     return {
